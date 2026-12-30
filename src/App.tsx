@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import {useCallback, useEffect, useRef, useState} from 'react'
 import AddItemSidebar from './components/AddItemSidebar'
 import type { SidebarItemDraft } from './components/AddItemSidebar'
 import PlannerBoard from './components/PlannerBoard'
@@ -20,7 +20,6 @@ import {
   type IdeaProduct,
   type PlannerItem,
   type PlannerState,
-  type SyncConfig,
 } from './planner'
 
 function createItemId(): string {
@@ -39,23 +38,20 @@ function initialPlannerState(): PlannerState {
 
 function App() {
   const {
-    config: syncConfig,
+    configured: syncConfigured,
     status: syncStatus,
     statusText: syncStatusText,
     statusClass: syncStatusClass,
-    saveAndSync,
     pull,
     schedulePush,
   } = useGistSync()
   const [state, setState] = useState<PlannerState>(initialPlannerState)
   const [mobilePage, setMobilePage] = useState(1)
-  const [syncReady, setSyncReady] = useState(
-    () => !syncConfig.token || !syncConfig.gistId,
-  )
+  const [syncReady, setSyncReady] = useState(false)
   const [arrows, setArrows] = useState({ previous: true, next: true })
   const [openMenuId, setOpenMenuId] = useState<string | null>(null)
   const [armedDeleteIds, setArmedDeleteIds] = useState<Set<string>>(
-    () => new Set(),
+      () => new Set(),
   )
   const [sidebarTargetKey, setSidebarTargetKey] = useState<string | null>(null)
   const [sidebarItem, setSidebarItem] = useState<PlannerItem | null>(null)
@@ -72,14 +68,15 @@ function App() {
   const skipCloudPush = useRef<PlannerState | null>(null)
   const initialSyncStarted = useRef(false)
 
-  function applyCloudState(cloudState: PlannerState) {
+  const applyCloudState = useCallback((cloudState: PlannerState) => {
     const swept = sweepExpiredMonths(cloudState.items)
     const nextState = swept.changed
-      ? { ...cloudState, items: swept.items }
-      : cloudState
-    skipCloudPush.current = swept.changed ? null : nextState
+        ? { ...cloudState, items: swept.items }
+        : cloudState
+
+    skipCloudPush.current = nextState
     setState(nextState)
-  }
+  }, [])
 
   useEffect(() => {
     savePlannerState(state)
@@ -94,29 +91,22 @@ function App() {
   }, [schedulePush, state])
 
   useEffect(() => {
-    if (
-      initialSyncStarted.current ||
-      !syncConfig.token ||
-      !syncConfig.gistId
-    ) {
-      return
-    }
-
+    if (initialSyncStarted.current) return
     initialSyncStarted.current = true
+
     void pull()
-      .then((cloudState) => {
-        if (!cloudState) return
-        applyCloudState(cloudState)
-      })
-      .finally(() => setSyncReady(true))
-  }, [pull, syncConfig.gistId, syncConfig.token])
+        .then((cloudState) => {
+          if (cloudState) applyCloudState(cloudState)
+        })
+        .finally(() => setSyncReady(true))
+  }, [pull, applyCloudState])
 
   useEffect(
-    () => () => {
-      deleteTimers.current.forEach((timer) => window.clearTimeout(timer))
-      deleteTimers.current.clear()
-    },
-    [],
+      () => () => {
+        deleteTimers.current.forEach((timer) => window.clearTimeout(timer))
+        deleteTimers.current.clear()
+      },
+      [],
   )
 
   useEffect(() => {
@@ -403,20 +393,14 @@ function App() {
     goToPage(mobilePage + (dx < 0 ? 1 : -1))
   }
 
-  async function handleSaveSync(config: SyncConfig) {
-    initialSyncStarted.current = true
-    const cloudState = await saveAndSync(config, state)
-    if (cloudState) applyCloudState(cloudState)
-  }
-
-  async function handleManualPull() {
-    const cloudState = await pull()
+  async function handleManualPull(code?: string) {
+    const cloudState = await pull(code)
     if (cloudState) applyCloudState(cloudState)
   }
 
   const yearTotal = months.reduce(
-    (total, month) => total + monthTotal(state.items, month),
-    0,
+      (total, month) => total + monthTotal(state.items, month),
+      0,
   )
   const mobileKey = mobilePage === 0 ? null : months[mobilePage - 1]
 
@@ -441,19 +425,19 @@ function App() {
       }}
     >
       <PlannerHeader
-        yearTotal={syncReady ? yearTotal : 0}
-        syncStatus={syncStatus}
-        syncConfigured={Boolean(syncConfig.token)}
-        onOpenSettings={() => setSettingsOpen(true)}
-        onOpenSync={() => setSyncOpen(true)}
-        onScrollBoard={scrollBoard}
-        arrows={arrows}
+          yearTotal={syncReady ? yearTotal : 0}
+          syncStatus={syncStatus}
+          syncConfigured={syncConfigured}
+          onOpenSettings={() => setSettingsOpen(true)}
+          onOpenSync={() => setSyncOpen(true)}
+          onScrollBoard={scrollBoard}
+          arrows={arrows}
       />
 
       <div className="mobile-page-nav">
         <button
-          className="mp-arrow"
-          type="button"
+            className="mp-arrow"
+            type="button"
           aria-label="Pagina precedente"
           onClick={() => goToPage(mobilePage - 1)}
         >
@@ -568,16 +552,14 @@ function App() {
         />
       )}
       {syncOpen && (
-        <SyncModal
-          key={`${syncConfig.token}:${syncConfig.gistId}`}
-          open
-          config={syncConfig}
-          statusText={syncStatusText}
-          statusClass={syncStatusClass}
-          onClose={() => setSyncOpen(false)}
-          onSave={(config) => void handleSaveSync(config)}
-          onPull={() => void handleManualPull()}
-        />
+          <SyncModal
+              open
+              busy={!syncReady || syncStatus === 'syncing'}
+              statusText={syncStatusText}
+              statusClass={syncStatusClass}
+              onClose={() => setSyncOpen(false)}
+              onSync={(code) => void handleManualPull(code)}
+          />
       )}
     </div>
   )

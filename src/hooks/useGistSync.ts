@@ -1,166 +1,89 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import {
-  loadSyncConfig,
-  saveSyncConfig,
-  type PlannerState,
-  type SyncConfig,
-} from '../planner'
-import { networkErrorMessage, pullGist, pushGist } from '../githubGist'
+import { loginGist, pullGist, pushGist, SyncApiError } from '../githubGist'
+import type { PlannerState } from '../planner'
 
 export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'error'
 
-interface GistSync {
-  config: SyncConfig
-  status: SyncStatus
-  statusText: string
-  statusClass: string
-  saveAndSync: (config: SyncConfig, state: PlannerState) => Promise<PlannerState | null>
-  pull: () => Promise<PlannerState | null>
-  schedulePush: (state: PlannerState) => void
-}
-
-export function useGistSync(): GistSync {
-  const [config, setConfig] = useState<SyncConfig>(() => loadSyncConfig())
+export function useGistSync() {
   const [status, setStatus] = useState<SyncStatus>('idle')
   const [statusText, setStatusText] = useState('')
+  const [configured, setConfigured] = useState(false)
+  const canPush = useRef(false)
   const timer = useRef<number | null>(null)
-  const configRef = useRef(config)
+  const pendingWrite = useRef(Promise.resolve())
 
-  const persistConfig = useCallback((next: SyncConfig) => {
+  const reportError = useCallback((error: unknown) => {
+    setStatus('error')
+    setStatusText(error instanceof Error ? error.message : 'Sincronizzazione non riuscita.')
+  }, [])
+
+  const pull = useCallback(async (code?: string): Promise<PlannerState | null> => {
+    setStatus('syncing')
+    setStatusText('Caricamento dal cloud…')
+    canPush.current = false
+
     if (timer.current !== null) {
       window.clearTimeout(timer.current)
       timer.current = null
     }
-    configRef.current = next
-    saveSyncConfig(next)
-    setConfig(next)
-  }, [])
 
-  const pull = useCallback(async (): Promise<PlannerState | null> => {
-    if (!config.token || !config.gistId) return null
-
-    setStatus('syncing')
-    setStatusText('Sincronizzazione in corso…')
     try {
-      const cloudState = await pullGist(config)
+      await pendingWrite.current
+      if (code) await loginGist(code)
+      const state = await pullGist()
+      canPush.current = true
+      setConfigured(true)
       setStatus('synced')
       setStatusText('Sincronizzato correttamente.')
-      return cloudState
+      return state
     } catch (error) {
-      setStatus('error')
-      setStatusText(`Errore: ${networkErrorMessage(error)}`)
+      setConfigured(false)
+      if (!code && error instanceof SyncApiError && error.status === 401) {
+        setStatus('idle')
+        setStatusText('Accedi per sincronizzare. I dati locali sono ancora disponibili.')
+      } else {
+        reportError(error)
+      }
       return null
     }
-  }, [config])
+  }, [reportError])
 
-  const push = useCallback(
-    async (state: PlannerState): Promise<void> => {
-      const currentConfig = configRef.current
-      if (!currentConfig.token) {
-        setStatus('idle')
-        return
-      }
+  const schedulePush = useCallback((state: PlannerState) => {
+    if (timer.current !== null) window.clearTimeout(timer.current)
+    timer.current = null
+    if (!canPush.current) return
 
-      setStatus('syncing')
-      setStatusText('Sincronizzazione in corso…')
-      try {
-        const result = await pushGist(currentConfig, state)
-        if (result.created) {
-          persistConfig(result.config)
-          setStatusText(
-            `Gist creato. Copia questo ID (${result.config.gistId}) insieme al token sugli altri dispositivi.`,
-          )
-        } else {
-          setStatusText('Sincronizzato correttamente.')
-        }
-        setStatus('synced')
-      } catch (error) {
-        setStatus('error')
-        setStatusText(`Errore: ${networkErrorMessage(error)}`)
-      }
-    },
-    [persistConfig],
-  )
+    timer.current = window.setTimeout(() => {
+      timer.current = null
+      pendingWrite.current = pendingWrite.current.then(async () => {
+        if (!canPush.current) return
 
-  const schedulePush = useCallback(
-    (state: PlannerState) => {
-      if (timer.current !== null) window.clearTimeout(timer.current)
-      if (!configRef.current.token) {
-        timer.current = null
-        return
-      }
-      timer.current = window.setTimeout(() => {
-        timer.current = null
-        void push(state)
-      }, 900)
-    },
-    [push],
-  )
-
-  const saveAndSync = useCallback(
-    async (
-      nextConfig: SyncConfig,
-      state: PlannerState,
-    ): Promise<PlannerState | null> => {
-      const normalized = {
-        token: nextConfig.token.trim(),
-        gistId: nextConfig.gistId.trim(),
-      }
-      persistConfig(normalized)
-
-      if (!normalized.token) {
-        setStatus('idle')
-        setStatusText('Nessun token inserito: i dati restano solo su questo dispositivo.')
-        return null
-      }
-
-      if (normalized.gistId) {
         setStatus('syncing')
-        setStatusText('Sincronizzazione in corso…')
+        setStatusText('Salvataggio nel cloud…')
         try {
-          const cloudState = await pullGist(normalized)
+          await pushGist(state)
           setStatus('synced')
           setStatusText('Sincronizzato correttamente.')
-          return cloudState
         } catch (error) {
-          setStatus('error')
-          setStatusText(`Errore: ${networkErrorMessage(error)}`)
-          return null
+          if (error instanceof SyncApiError && error.status === 401) {
+            canPush.current = false
+            setConfigured(false)
+          }
+          reportError(error)
         }
-      }
+      })
+    }, 900)
+  }, [reportError])
 
-      setStatus('syncing')
-      setStatusText('Sincronizzazione in corso…')
-      try {
-        const result = await pushGist(normalized, state)
-        persistConfig(result.config)
-        setStatus('synced')
-        setStatusText(
-          `Gist creato. Copia questo ID (${result.config.gistId}) insieme al token sugli altri dispositivi.`,
-        )
-      } catch (error) {
-        setStatus('error')
-        setStatusText(`Errore: ${networkErrorMessage(error)}`)
-      }
-      return null
-    },
-    [persistConfig],
-  )
-
-  useEffect(
-    () => () => {
-      if (timer.current !== null) window.clearTimeout(timer.current)
-    },
-    [],
-  )
+  useEffect(() => () => {
+    if (timer.current !== null) window.clearTimeout(timer.current)
+  }, [])
 
   return {
-    config,
+    configured,
     status,
     statusText,
-    statusClass:
-      status === 'error' ? 'err' : status === 'synced' ? 'ok' : '',
-    saveAndSync,
+    statusClass: status === 'error' ? 'err' : status === 'synced' ? 'ok' : '',
     pull,
     schedulePush,
   }
