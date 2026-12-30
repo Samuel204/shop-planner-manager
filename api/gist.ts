@@ -1,7 +1,7 @@
 import type { VercelRequest, VercelResponse } from '@vercel/node'
 import { createHash, timingSafeEqual } from 'node:crypto'
 import { SignJWT, jwtVerify } from 'jose'
-import { GIST_FILENAME, isPlannerState } from '../src/planner'
+import { GIST_FILENAME, isPlannerState } from '../src/planner.js'
 
 const COOKIE = '__Host-planner_session'
 const SESSION_SECONDS = 60 * 60 * 24 * 7
