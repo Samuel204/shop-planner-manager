@@ -576,6 +576,85 @@
     border-color:var(--brass-soft);
   }
 
+.sync-modal {
+  max-width: 540px;
+  max-height: 90vh;
+  max-height: 90dvh;
+  overflow: hidden;
+}
+
+.sync-modal-modes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  padding: 1rem 1.4rem 0;
+  flex-shrink: 0;
+}
+
+.sync-modal-modes button {
+  flex: 1 1 10rem;
+}
+
+.sync-modal-modes button[aria-pressed="true"] {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--card);
+}
+
+.sync-modal-form {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.sync-modal .settings-modal-body {
+  min-height: 0;
+  overscroll-behavior: contain;
+}
+
+.sync-modal .sync-help,
+.sync-modal .sync-status-text {
+  margin: 0;
+}
+
+.sync-modal .sync-status-text:empty {
+  display: none;
+}
+
+.sync-modal-steps {
+  display: grid;
+  gap: 0.85rem;
+  margin: 0;
+  padding-left: 1.25rem;
+  color: var(--ink-soft);
+  font-size: 0.82rem;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.sync-modal-steps a {
+  color: var(--ink);
+  text-decoration-color: var(--brass);
+  text-underline-offset: 0.15em;
+}
+
+.sync-modal-steps pre {
+  margin: 0.5rem 0;
+  padding: 0.6rem 0.75rem;
+  background: var(--paper);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+}
+
+.sync-modal-steps ul {
+  padding-left: 1.1rem;
+}
+
+.sync-modal-steps p {
+  margin: 0.5rem 0 0;
+}
+
   /* Wrapper padre: solo padding sinistro/destro, nessuno scroll */
   .board-wrap{
     padding:0 clamp(1.2rem,4vw,3rem);

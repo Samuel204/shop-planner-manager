@@ -25,8 +25,10 @@ async function request(method: 'GET' | 'POST' | 'PUT', body?: unknown) {
 
   if (!response.ok) {
     const data: { error?: unknown } | null = await response.json().catch(() => null)
-    const message =
-        typeof data?.error === 'string' ? data.error : `Errore HTTP ${response.status}`
+    const fallback = response.status === 404
+        ? 'La sincronizzazione non è disponibile su questo indirizzo. Apri il planner all’indirizzo fornito da chi lo gestisce. Se lo gestisci tu, verifica che il server esponga /api/gist sullo stesso dominio.'
+        : `Errore HTTP ${response.status}`
+    const message = typeof data?.error === 'string' ? data.error : fallback
     throw new SyncApiError(response.status, message)
   }
 

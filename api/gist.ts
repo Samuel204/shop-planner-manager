@@ -25,6 +25,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     const secret = process.env.PLANNER_SESSION_SECRET
     const token = process.env.GITHUB_GIST_TOKEN
     const gistId = process.env.GITHUB_GIST_ID
+    const gistFilename = process.env.GITHUB_GIST_FILENAME?.trim() || GIST_FILENAME
 
     if (!origin || !code || !secret || !token || !gistId) {
         return res.status(503).json({ error: 'Sincronizzazione non configurata.' })
@@ -99,7 +100,7 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
                 method: 'PATCH',
                 redirect: 'error',
                 headers: { ...headers, 'Content-Type': 'application/json' },
-                body: JSON.stringify({ files: { [GIST_FILENAME]: { content } } }),
+                body: JSON.stringify({ files: { [gistFilename]: { content } } }),
             })
 
             if (!response.ok) {
@@ -116,10 +117,16 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
         const gist = await response.json() as {
             files?: Record<string, { content?: string; truncated?: boolean }>
         }
-        const file = gist.files?.[GIST_FILENAME]
+        const file = gist.files?.[gistFilename]
 
-        if (!file || file.truncated || typeof file.content !== 'string') {
-            return res.status(502).json({ error: 'File del planner assente o incompleto nel Gist.' })
+        if (!file) {
+            return res.status(502).json({
+                error: 'File del planner non trovato nel Gist. Verifica che GITHUB_GIST_FILENAME corrisponda al nome esatto del file.',
+            })
+        }
+
+        if (file.truncated || typeof file.content !== 'string') {
+            return res.status(502).json({ error: 'File del planner incompleto nel Gist.' })
         }
 
         const state: unknown = JSON.parse(file.content)
