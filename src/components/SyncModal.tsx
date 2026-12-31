@@ -1,23 +1,53 @@
-import { useState } from 'react'
+import { useState, type KeyboardEvent } from 'react'
 
 interface SyncModalProps {
     open: boolean
     busy: boolean
+    configured: boolean
     statusText: string
     statusClass: string
     onClose: () => void
     onSync: (code?: string) => void
+    onLogout: () => void
+}
+
+type SyncMode = 'access' | 'setup'
+
+const TABS: { id: SyncMode; label: string }[] = [
+    { id: 'access', label: 'Accedi con un codice' },
+    { id: 'setup', label: 'Crea il tuo Gist' },
+]
+
+/** Restituisce l'indice del tab da attivare per il tasto premuto, o null se il tasto non è gestito. */
+function nextTabIndex(key: string, currentIndex: number): number | null {
+    const lastIndex = TABS.length - 1
+
+    switch (key) {
+        case 'ArrowRight':
+            return currentIndex === lastIndex ? 0 : currentIndex + 1
+        case 'ArrowLeft':
+            return currentIndex === 0 ? lastIndex : currentIndex - 1
+        case 'Home':
+            return 0
+        case 'End':
+            return lastIndex
+        default:
+            return null
+    }
 }
 
 export default function SyncModal({
                                       open,
                                       busy,
+                                      configured,
                                       statusText,
                                       statusClass,
                                       onClose,
                                       onSync,
+                                      onLogout,
                                   }: SyncModalProps) {
-    const [mode, setMode] = useState<'access' | 'setup'>('access')
+
+    const [mode, setMode] = useState<SyncMode>('access')
     const [code, setCode] = useState('')
 
     if (!open) return null
@@ -28,6 +58,22 @@ export default function SyncModal({
         : accessCode
             ? 'Accedi e carica dal cloud'
             : 'Ricarica dal cloud'
+
+    const selectMode = (next: SyncMode) => {
+        if (next === 'setup') setCode('')
+        setMode(next)
+    }
+
+    const handleTabKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+        const currentIndex = TABS.findIndex((tab) => tab.id === mode)
+        const nextIndex = nextTabIndex(event.key, currentIndex)
+        if (nextIndex === null) return
+
+        event.preventDefault()
+        const next = TABS[nextIndex]
+        selectMode(next.id)
+        document.getElementById(`sync-tab-${next.id}`)?.focus()
+    }
 
     return (
         <>
@@ -41,11 +87,11 @@ export default function SyncModal({
             >
                 <div className="settings-modal-header">
                     <div className="settings-modal-header-left">
-            <span className="settings-modal-icon" aria-hidden="true">
-              <svg viewBox="0 0 24 24" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <path d="M20 4v5h-5M4 20v-5h5M5 9a8 8 0 0 1 13-4l2 4M19 15a8 8 0 0 1-13 4l-2-4" />
-              </svg>
-            </span>
+                        <span className="settings-modal-icon" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                                <path d="M20 4v5h-5M4 20v-5h5M5 9a8 8 0 0 1 13-4l2 4M19 15a8 8 0 0 1-13 4l-2-4" />
+                            </svg>
+                        </span>
                         <h2 id="sync-modal-title" className="settings-modal-title">
                             Sincronizzazione
                         </h2>
@@ -56,30 +102,37 @@ export default function SyncModal({
                     </button>
                 </div>
 
-                <div className="sync-modal-modes" role="group" aria-label="Modalità di sincronizzazione">
-                    <button
-                        className="settings-modal-cancel"
-                        type="button"
-                        aria-pressed={mode === 'access'}
-                        onClick={() => setMode('access')}
-                    >
-                        Accedi con un codice
-                    </button>
-                    <button
-                        className="settings-modal-cancel"
-                        type="button"
-                        aria-pressed={mode === 'setup'}
-                        onClick={() => {
-                            setCode('')
-                            setMode('setup')
-                        }}
-                    >
-                        Crea il tuo Gist
-                    </button>
+                <div
+                    className="sync-modal-tabs"
+                    role="tablist"
+                    aria-label="Modalità di sincronizzazione"
+                    onKeyDown={handleTabKeyDown}
+                >
+                    {TABS.map((tab) => {
+                        const selected = mode === tab.id
+                        return (
+                            <button
+                                key={tab.id}
+                                id={`sync-tab-${tab.id}`}
+                                className="sync-modal-tab"
+                                type="button"
+                                role="tab"
+                                aria-selected={selected}
+                                aria-controls={`sync-panel-${tab.id}`}
+                                tabIndex={selected ? 0 : -1}
+                                onClick={() => selectMode(tab.id)}
+                            >
+                                {tab.label}
+                            </button>
+                        )
+                    })}
                 </div>
 
                 {mode === 'access' ? (
                     <form
+                        id="sync-panel-access"
+                        role="tabpanel"
+                        aria-labelledby="sync-tab-access"
                         className="sync-modal-form"
                         onSubmit={(event) => {
                             event.preventDefault()
@@ -118,13 +171,31 @@ export default function SyncModal({
                         </div>
 
                         <div className="settings-modal-footer">
+                            {configured && (
+                                <button
+                                    className="settings-modal-cancel"
+                                    type="button"
+                                    disabled={busy}
+                                    onClick={() => {
+                                        setCode('')
+                                        onLogout()
+                                    }}
+                                >
+                                    Disconnetti
+                                </button>
+                            )}
                             <button className="settings-modal-save" type="submit" disabled={busy}>
                                 {submitLabel}
                             </button>
                         </div>
                     </form>
                 ) : (
-                    <div className="settings-modal-body sync-modal-setup">
+                    <div
+                        id="sync-panel-setup"
+                        role="tabpanel"
+                        aria-labelledby="sync-tab-setup"
+                        className="settings-modal-body sync-modal-setup"
+                    >
                         <p className="sync-help">
                             Hai già un codice? Vai su <strong>Accedi con un codice</strong>.
                             Per collegare un Gist tuo devi poter configurare il server del planner.

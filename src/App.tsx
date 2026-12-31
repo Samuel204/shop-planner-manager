@@ -19,7 +19,7 @@ import {
   sweepExpiredMonths,
   type IdeaProduct,
   type PlannerItem,
-  type PlannerState,
+  type PlannerState, createInitialState,
 } from './planner'
 
 function createItemId(): string {
@@ -43,6 +43,7 @@ function App() {
     statusText: syncStatusText,
     statusClass: syncStatusClass,
     pull,
+    logout,
     schedulePush,
   } = useGistSync()
   const [state, setState] = useState<PlannerState>(initialPlannerState)
@@ -398,6 +399,23 @@ function App() {
     if (cloudState) applyCloudState(cloudState)
   }
 
+  async function handleLogout() {
+    const confirmed = window.confirm(
+        'Disconnettendoti, i dati salvati su questo dispositivo verranno rimossi. ' +
+        'I dati nel cloud non vengono toccati e potrai ricaricarli accedendo di nuovo.\n\n' +
+        'Eventuali modifiche non ancora sincronizzate andranno perse. Continuare?',
+    )
+    if (!confirmed) return
+
+    await logout()
+
+    const emptyState = createInitialState()
+    skipCloudPush.current = emptyState
+    setState(emptyState)
+    setOpenMenuId(null)
+    setArmedDeleteIds(new Set())
+  }
+
   const yearTotal = months.reduce(
       (total, month) => total + monthTotal(state.items, month),
       0,
@@ -555,10 +573,12 @@ function App() {
           <SyncModal
               open
               busy={!syncReady || syncStatus === 'syncing'}
+              configured={syncConfigured}
               statusText={syncStatusText}
               statusClass={syncStatusClass}
               onClose={() => setSyncOpen(false)}
               onSync={(code) => void handleManualPull(code)}
+              onLogout={() => void handleLogout()}
           />
       )}
     </div>

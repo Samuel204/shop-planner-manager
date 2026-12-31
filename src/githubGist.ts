@@ -88,3 +88,7 @@ export async function pullGist(): Promise<PlannerState> {
 export async function pushGist(state: PlannerState): Promise<void> {
   await request('PUT', state)
 }
+
+export function logoutGist(): void {
+  clearToken()
+}

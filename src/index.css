@@ -583,22 +583,65 @@
   overflow: hidden;
 }
 
-.sync-modal-modes {
+.sync-modal {
+  max-width: 540px;
+  max-height: 90vh;
+  max-height: 90dvh;
+  overflow: hidden;
+}
+
+/* La linea sotto l'header la gestisce la tablist: evita il doppio bordo */
+.sync-modal .settings-modal-header {
+  border-bottom: none;
+  padding-bottom: 0.6rem;
+}
+
+/* ---- Tabs ---- */
+.sync-modal-tabs {
   display: flex;
-  flex-wrap: wrap;
-  gap: 0.5rem;
-  padding: 1rem 1.4rem 0;
+  gap: 0.25rem;
+  padding: 0 1.4rem;
+  border-bottom: 1px solid var(--line);
   flex-shrink: 0;
 }
 
-.sync-modal-modes button {
-  flex: 1 1 10rem;
+.sync-modal-tab {
+  flex: 1;
+  position: relative;
+  padding: 0.8rem 0.5rem;
+  margin-bottom: -1px; /* l'indicatore si sovrappone alla linea della tablist */
+  background: none;
+  border: none;
+  border-bottom: 2px solid transparent;
+  border-radius: 6px 6px 0 0;
+  font-family: 'Inter', sans-serif;
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: var(--ink-soft);
+  cursor: pointer;
+  transition: color .15s, border-color .15s, background .15s;
 }
 
-.sync-modal-modes button[aria-pressed="true"] {
-  background: var(--ink);
-  border-color: var(--ink);
-  color: var(--card);
+.sync-modal-tab:hover {
+  color: var(--ink);
+  background: rgba(232, 226, 210, 0.5); /* --paper-2 attenuato */
+}
+
+.sync-modal-tab[aria-selected="true"] {
+  color: var(--ink);
+  font-weight: 600;
+  border-bottom-color: var(--brass);
+  background: none;
+}
+
+.sync-modal-tab:focus-visible {
+  outline: 2px solid var(--brass-soft);
+  outline-offset: -2px;
+}
+
+@media (max-width: 640px) {
+  .sync-modal-tabs { padding: 0 1rem; }
+  .sync-modal-tab { font-size: 0.82rem; padding: 0.75rem 0.25rem; }
 }
 
 .sync-modal-form {
@@ -970,7 +1013,10 @@
     cursor:pointer;
     transition:border-color .15s, background .15s;
   }
-  .settings-modal-cancel:hover{ border-color:var(--ink-soft); background:var(--paper-2); }
+
+.settings-modal-cancel:hover{ border-color:var(--ink-soft); background:var(--paper-2); }
+.settings-modal-cancel:disabled{ opacity:0.5; cursor:not-allowed; }
+.settings-modal-cancel:disabled:hover{ border-color:var(--line); background:var(--paper); }
 
   .settings-modal-save{
     flex:1.2;

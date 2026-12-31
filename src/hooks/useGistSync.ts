@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { loginGist, pullGist, pushGist, SyncApiError } from '../githubGist'
+import {loginGist, logoutGist, pullGist, pushGist, SyncApiError} from '../githubGist'
 import type { PlannerState } from '../planner'
 
 export type SyncStatus = 'idle' | 'syncing' | 'synced' | 'error'
@@ -75,6 +75,25 @@ export function useGistSync() {
     }, 900)
   }, [reportError])
 
+
+
+  const logout = useCallback(async () => {
+    canPush.current = false
+
+    if (timer.current !== null) {
+      window.clearTimeout(timer.current)
+      timer.current = null
+    }
+
+    // Attende un eventuale salvataggio già in corso prima di rimuovere il token
+    await pendingWrite.current
+    logoutGist()
+
+    setConfigured(false)
+    setStatus('idle')
+    setStatusText('Disconnesso. I dati locali sono stati rimossi: accedi per ricaricarli dal cloud.')
+  }, [])
+
   useEffect(() => () => {
     if (timer.current !== null) window.clearTimeout(timer.current)
   }, [])
@@ -85,6 +104,7 @@ export function useGistSync() {
     statusText,
     statusClass: status === 'error' ? 'err' : status === 'synced' ? 'ok' : '',
     pull,
+    logout,
     schedulePush,
   }
 }
