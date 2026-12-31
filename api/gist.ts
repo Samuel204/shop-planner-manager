@@ -3,7 +3,6 @@ import { createHash, timingSafeEqual } from 'node:crypto'
 import { SignJWT, jwtVerify } from 'jose'
 import { GIST_FILENAME, isPlannerState } from '../src/planner.js'
 
-const COOKIE = '__Host-planner_session'
 const SESSION_SECONDS = 60 * 60 * 24 * 7
 const MAX_BYTES = 500_000
 
@@ -61,15 +60,12 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
             .setExpirationTime(`${SESSION_SECONDS}s`)
             .sign(key)
 
-        res.setHeader(
-            'Set-Cookie',
-            `${COOKIE}=${session}; Path=/; HttpOnly; Secure; SameSite=Strict; Max-Age=${SESSION_SECONDS}`,
-        )
-        return res.status(204).end()
+        return res.status(200).json({ token: session })
     }
 
     try {
-        await jwtVerify(req.cookies[COOKIE] ?? '', key, {
+        const bearer = /^Bearer (.+)$/.exec(req.headers.authorization ?? '')?.[1] ?? ''
+        await jwtVerify(bearer, key, {
             algorithms: ['HS256'],
             issuer: 'shop-planner',
             audience: 'gist-sync',

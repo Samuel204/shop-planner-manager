@@ -10,20 +10,50 @@ export class SyncApiError extends Error {
   }
 }
 
+const TOKEN_KEY = 'planner_session'
+let memoryToken: string | null = null
+
+function readToken(): string | null {
+  try {
+    return localStorage.getItem(TOKEN_KEY) ?? memoryToken
+  } catch {
+    return memoryToken
+  }
+}
+
+function saveToken(token: string) {
+  memoryToken = token
+  try {
+    localStorage.setItem(TOKEN_KEY, token)
+  } catch {
+    // Storage non disponibile: il token resta solo in memoria.
+  }
+}
+
+function clearToken() {
+  memoryToken = null
+  try {
+    localStorage.removeItem(TOKEN_KEY)
+  } catch {
+    // Nessuna azione necessaria.
+  }
+}
+
 async function request(method: 'GET' | 'POST' | 'PUT', body?: unknown) {
+  const token = readToken()
+  const headers: Record<string, string> = {}
+  if (token) headers.Authorization = `Bearer ${token}`
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
+
   const response = await fetch('/api/gist', {
     method,
-    credentials: 'same-origin',
     cache: 'no-store',
-    ...(body === undefined
-        ? {}
-        : {
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(body),
-        }),
+    headers,
+    ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   })
 
   if (!response.ok) {
+    if (response.status === 401 && method !== 'POST') clearToken()
     const data: { error?: unknown } | null = await response.json().catch(() => null)
     const fallback = response.status === 404
         ? 'La sincronizzazione non è disponibile su questo indirizzo. Apri il planner all’indirizzo fornito da chi lo gestisce. Se lo gestisci tu, verifica che il server esponga /api/gist sullo stesso dominio.'
@@ -36,7 +66,12 @@ async function request(method: 'GET' | 'POST' | 'PUT', body?: unknown) {
 }
 
 export async function loginGist(code: string): Promise<void> {
-  await request('POST', { code })
+  const response = await request('POST', { code })
+  const data: { token?: unknown } | null = await response.json().catch(() => null)
+  if (typeof data?.token !== 'string') {
+    throw new Error('Risposta di accesso non valida.')
+  }
+  saveToken(data.token)
 }
 
 export async function pullGist(): Promise<PlannerState> {
