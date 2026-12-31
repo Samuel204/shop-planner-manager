@@ -53,11 +53,12 @@ export default function SyncModal({
     if (!open) return null
 
     const accessCode = code.trim()
+    const canSubmit = configured || accessCode.length > 0
     const submitLabel = busy
         ? 'Sincronizzazione in corso…'
-        : accessCode
-            ? 'Accedi e carica dal cloud'
-            : 'Ricarica dal cloud'
+        : configured
+            ? 'Ricarica dal cloud'
+            : 'Accedi e carica dal cloud'
 
     const selectMode = (next: SyncMode) => {
         if (next === 'setup') setCode('')
@@ -136,34 +137,51 @@ export default function SyncModal({
                         className="sync-modal-form"
                         onSubmit={(event) => {
                             event.preventDefault()
-                            if (busy) return
+                            if (busy || !canSubmit) return
                             setCode('')
-                            onSync(accessCode || undefined)
+                            onSync(configured ? undefined : accessCode)
                         }}
                     >
                         <div className="settings-modal-body">
-                            <p id="sync-access-help" className="sync-help">
-                                Usa il codice del planner, non il token GitHub. Se hai già effettuato
-                                l’accesso su questo dispositivo, puoi lasciare il campo vuoto.
-                                <br />
-                                <strong>Caricare dal cloud sostituisce la copia locale.</strong>
-                            </p>
+                            {configured ? (
+                                <>
+                                    <p className="sync-help">
+                                        Le modifiche vengono salvate nel cloud in automatico.
+                                        <br />
+                                        <strong>Ricaricare dal cloud sostituisce la copia locale.</strong>
+                                    </p>
 
-                            <div className="settings-field-group">
-                                <label className="settings-field-label" htmlFor="plannerAccessCode">
-                                    Codice di accesso
-                                </label>
-                                <input
-                                    id="plannerAccessCode"
-                                    className="sync-modal-input"
-                                    type="password"
-                                    autoComplete="current-password"
-                                    aria-describedby="sync-access-help"
-                                    value={code}
-                                    disabled={busy}
-                                    onChange={(event) => setCode(event.target.value)}
-                                />
-                            </div>
+                                    <div className="sync-connected">
+                                        <span className="sync-dot synced" aria-hidden="true" />
+                                        Connesso su questo dispositivo
+                                    </div>
+                                </>
+                            ) : (
+                                <>
+                                    <p id="sync-access-help" className="sync-help">
+                                        Usa il codice del planner, non il token GitHub.
+                                        <br />
+                                        <strong>Caricare dal cloud sostituisce la copia locale.</strong>
+                                    </p>
+
+                                    <div className="settings-field-group">
+                                        <label className="settings-field-label" htmlFor="plannerAccessCode">
+                                            Codice di accesso
+                                        </label>
+                                        <input
+                                            id="plannerAccessCode"
+                                            className="sync-modal-input"
+                                            type="password"
+                                            autoComplete="current-password"
+                                            aria-describedby="sync-access-help"
+                                            value={code}
+                                            disabled={busy}
+                                            required
+                                            onChange={(event) => setCode(event.target.value)}
+                                        />
+                                    </div>
+                                </>
+                            )}
 
                             <p className={`sync-status-text ${statusClass}`.trim()} role="status">
                                 {statusText}
@@ -184,7 +202,11 @@ export default function SyncModal({
                                     Disconnetti
                                 </button>
                             )}
-                            <button className="settings-modal-save" type="submit" disabled={busy}>
+                            <button
+                                className="settings-modal-save"
+                                type="submit"
+                                disabled={busy || !canSubmit}
+                            >
                                 {submitLabel}
                             </button>
                         </div>
